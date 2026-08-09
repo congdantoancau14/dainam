@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="docTitle">Trang bìa - Đại Nam Quấc âm Tự vị Lookup Tool</title>
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/css/bootstrap.min.css">
+    <link href="https://fonts.googleapis.com/css?family=Bungee+Shade&display=swap" rel="stylesheet">
+    <!-- Nạp Database JS độc lập -->
+    <script src="db.js"></script>
+    <style>
+        .center { display: block; margin: 0 auto; text-align: center; }
+        .page-info { margin: 15px 0; background: #f8f9fa; padding: 15px; border-radius: 6px; border: 1px solid #e9ecef; }
+        .full-image img { max-width: 100%; height: auto; box-shadow: 0 4px 8px rgba(0,0,0,0.1); border-radius: 4px; }
+        footer { margin-top: 30px; padding: 15px 0; text-align: center; border-top: 1px solid #e5e5e5; }
+        .keyword-badge-container { margin-top: 10px; font-size: 13px; color: #555; }
+        .keyword-tag { display: inline-block; background: #e2e8f0; color: #334155; padding: 2px 8px; border-radius: 4px; margin: 2px; font-weight: 500; }
+        .pagination-container { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .jump-input { width: 70px !important; display: inline-block !important; text-align: center; }
+    </style>
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-inverse">
+        <div class="container-fluid">
+            <div class="navbar-header">
+                <a class="navbar-brand" href="index.html">Đại Nam Quấc Âm Tự Vị</a>
+            </div>
+            <ul class="nav navbar-nav">
+                <li class="active"><a href="index.html">Home</a></li>
+            </ul>
+
+            <form class="navbar-form navbar-left" onsubmit="handleSearch(event)">
+                <div class="form-group">
+                    <input type="radio" id="book0" name="b" value="0" checked>
+                    <label for="book0" style="color: #fff; margin-right: 5px;">Tự động</label>
+                    <input type="radio" id="book1" name="b" value="1">
+                    <label for="book1" style="color: #fff; margin-right: 5px;">Quyển 1</label>
+                    <input type="radio" id="book2" name="b" value="2">
+                    <label for="book2" style="color: #fff;">Quyển 2</label>
+                </div>
+                <div class="form-group">
+                    <input id="keywordInput" type="text" class="form-control" placeholder="Nhập từ khóa hoặc số trang...">
+                </div>
+                <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-search"></span> Tra cứu</button>
+            </form>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div id="contentContainer"></div>
+
+    <!-- Footer -->
+    <footer id="appFooter">
+        <span>&copy Fiong 2020 | JS Edition | Nguồn ảnh: <a href="http://vietnamtudien.org/dnqatv/" target="_blank">vietnamtudien.org/dnqatv</a></span>
+    </footer>
+
+    <script>
+        const MAX_PAGE_BOOK1 = 608;
+        const MAX_PAGE_BOOK2 = 596;
+
+        // Tra cứu trong DB theo Từ khóa
+        function getRowByKeyword(key, bParam) {
+            const keyLower = key.toLowerCase().trim();
+            for (let item of DB_DAINAM) {
+                if (bParam > 0 && item.b !== bParam) continue;
+                const words = item.keyword.split(',').map(w => w.trim().toLowerCase());
+                if (words.includes(keyLower)) {
+                    return { page: parseInt(item.page), b: item.b, keyword: item.keyword };
+                }
+            }
+            return null;
+        }
+
+        // Tra cứu thông tin từ khóa theo Số trang & Quyển
+        function getRowByPage(page, b) {
+            return DB_DAINAM.find(item => parseInt(item.page) === page && item.b === b) || null;
+        }
+
+        function isOverPage(page, b) {
+            return (page > MAX_PAGE_BOOK1 && b === 1) || (page > MAX_PAGE_BOOK2 && b === 2) || page < 1;
+        }
+
+        // Tạo bộ nút Navigation / Pagination
+        function generatePaginationHTML(currentPage, currentB) {
+            let prevPage = currentPage - 1;
+            let prevB = currentB;
+            if (prevPage < 1 && currentB === 2) {
+                prevPage = MAX_PAGE_BOOK1;
+                prevB = 1;
+            }
+
+            let nextPage = currentPage + 1;
+            let nextB = currentB;
+            if (currentB === 1 && nextPage > MAX_PAGE_BOOK1) {
+                nextPage = 1;
+                nextB = 2;
+            }
+
+            const isFirst = currentPage === 1 && currentB === 1;
+            const isLast = currentPage === MAX_PAGE_BOOK2 && currentB === 2;
+
+            return `
+                <div class="pagination-container">
+                    <a class="btn btn-default ${isFirst ? 'disabled' : ''}" href="${isFirst ? '#' : `index.html?page=1&b=1`}" title="Trang đầu Quyển 1">
+                        <span class="glyphicon glyphicon-step-backward"></span> Đầu
+                    </a>
+                    <a class="btn btn-primary ${isFirst ? 'disabled' : ''}" href="${isFirst ? '#' : `index.html?page=${prevPage}&b=${prevB}`}">
+                        <span class="glyphicon glyphicon-chevron-left"></span> Trước
+                    </a>
+
+                    <!-- Jump Input -->
+                    <span style="margin: 0 5px;">
+                        <input type="number" class="form-control jump-input" id="jumpPageInput" value="${currentPage}" min="1" onkeydown="if(event.key==='Enter') jumpToPage(${currentB})">
+                        / ${currentB === 1 ? MAX_PAGE_BOOK1 : MAX_PAGE_BOOK2}
+                    </span>
+
+                    <a class="btn btn-primary ${isLast ? 'disabled' : ''}" href="${isLast ? '#' : `index.html?page=${nextPage}&b=${nextB}`}">
+                        Sau <span class="glyphicon glyphicon-chevron-right"></span>
+                    </a>
+                    <a class="btn btn-default ${isLast ? 'disabled' : ''}" href="${isLast ? '#' : `index.html?page=${MAX_PAGE_BOOK2}&b=2`}" title="Trang cuối Quyển 2">
+                        Cuối <span class="glyphicon glyphicon-step-forward"></span>
+                    </a>
+                </div>
+            `;
+        }
+
+        function jumpToPage(defaultB) {
+            const targetPage = parseInt(document.getElementById('jumpPageInput').value);
+            if (!isNaN(targetPage)) {
+                window.location.search = `?page=${targetPage}&b=${defaultB}`;
+            }
+        }
+
+        function renderPage() {
+            const urlParams = new URLSearchParams(window.location.search);
+            let b = parseInt(urlParams.get('b')) || 0;
+            let keyword = urlParams.get('keyword');
+            let pageParam = urlParams.get('page');
+            let page = 0;
+            let matchedRow = null;
+
+            if (keyword !== null && keyword !== "") {
+                if (isNaN(keyword)) {
+                    matchedRow = getRowByKeyword(keyword, b);
+                    if (matchedRow) {
+                        page = matchedRow.page;
+                        b = matchedRow.b;
+                    }
+                } else {
+                    page = parseInt(keyword);
+                }
+            } else if (pageParam !== null) {
+                page = parseInt(pageParam);
+            }
+
+            if (b === 0) {
+                b = (page <= MAX_PAGE_BOOK1) ? 1 : 2;
+            }
+
+            if (page > 0 && !matchedRow) {
+                matchedRow = getRowByPage(page, b);
+            }
+
+            let headerText = '';
+            let titleText = '';
+
+            if (page === 0) {
+                headerText = 'Bắt đầu bằng cách nhập từ khóa hoặc số trang cần tìm kiếm';
+                titleText = 'Trang bìa';
+            } else if (isOverPage(page, b)) {
+                headerText = 'Không tìm thấy trang';
+                titleText = 'Không tìm thấy trang';
+            } else {
+                headerText = `Đang hiển thị trang <strong class="text-primary">${page}</strong> | Quyển ${b}`;
+                titleText = `Trang ${page} | Quyển ${b}`;
+            }
+
+            document.getElementById('docTitle').innerText = `${titleText} - Đại Nam Quấc âm Tự vị Lookup Tool`;
+
+            const container = document.getElementById('contentContainer');
+
+            if (page === 0) {
+                container.innerHTML = `
+                    <div class="container text-center">
+                        <h2>${headerText}</h2>
+                        <img class="center img-responsive" src="http://vietnamtudien.org/dnqatv/pic/DictionaireI.gif" alt="Đại Nam Quấc âm Tự vị">
+                    </div>`;
+            } else if (isOverPage(page, b)) {
+                container.innerHTML = `
+                    <div class="container text-center">
+                        <h2>${headerText}</h2>
+                        <img class="center img-responsive" src="https://learn.getgrav.org/user/pages/11.troubleshooting/01.page-not-found/error-404.png" alt="Not found">
+                    </div>`;
+            } else {
+                let joined_page = `bd${b}/b${b}s${page}.png`;
+                let imgUrl = `http://vietnamtudien.org/dnqatv/pic/${joined_page}`;
+                let keywordsHTML = matchedRow ? matchedRow.keyword.split(',').map(k => `<span class="keyword-tag">${k.trim()}</span>`).join(' ') : '';
+
+                container.innerHTML = `
+                    <div class="container">
+                        <div class="page-info text-center">
+                            <h2>${headerText}</h2>
+                            ${keywordsHTML ? `<div class="keyword-badge-container">Từ khóa có trong trang: ${keywordsHTML}</div>` : ''}
+                            <div style="margin-top: 15px;">
+                                ${generatePaginationHTML(page, b)}
+                            </div>
+                        </div>
+
+                        <div class="full-image text-center">
+                            <img class="img-responsive center" src="${imgUrl}" alt="Đại Nam Quấc âm Tự vị trang ${page}" />
+                        </div>
+
+                        <div class="page-info text-center" style="margin-top: 20px;">
+                            ${generatePaginationHTML(page, b)}
+                        </div>
+                    </div>`;
+            }
+        }
+
+        function handleSearch(event) {
+            event.preventDefault();
+            const keyword = document.getElementById('keywordInput').value.trim();
+            const selectedBook = document.querySelector('input[name="b"]:checked');
+            let bVal = selectedBook ? selectedBook.value : '0';
+
+            let queryParams = new URLSearchParams();
+            if (bVal !== '0') queryParams.set('b', bVal);
+            if (keyword) queryParams.set('keyword', keyword);
+
+            window.location.search = queryParams.toString();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.get('keyword')) {
+                document.getElementById('keywordInput').value = urlParams.get('keyword');
+            }
+            if (urlParams.get('b')) {
+                const radio = document.querySelector(`input[name="b"][value="${urlParams.get('b')}"]`);
+                if (radio) radio.checked = true;
+            }
+            renderPage();
+        });
+    </script>
+</body>
+</html>
